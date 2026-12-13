@@ -1,313 +1,329 @@
+
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BNBUSDT Live Dashboard</title>
+<title>داشبورد زنده BNBUSDT</title>
 <style>
-body {
-  background:#101827;
-  color:white;
-  font-family:Arial,sans-serif;
-  padding:15px;
-  margin:0;
+*{box-sizing:border-box}
+body{
+  margin:0;padding:16px;
+  background:#10151f;color:#e8edf5;
+  font-family:Arial,sans-serif
 }
-h2 {text-align:center;color:#f5c542}
-.card {
-  background:#1e293b;
-  padding:15px;
-  margin:12px 0;
-  border-radius:12px;
+.container{max-width:950px;margin:auto}
+h2{text-align:center;color:#f0b90b}
+.card{
+  background:#1b2432;border:1px solid #303d50;
+  border-radius:12px;padding:14px;margin:12px 0
 }
-.grid {
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:15px;
+.price{text-align:center;font-size:30px;font-weight:bold;color:#f0b90b}
+.sub{text-align:center;color:#aab6c8;font-size:13px;margin-top:6px}
+.status{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.status div{background:#263346;padding:9px 12px;border-radius:8px;font-size:13px}
+.green{color:#39d98a}
+.red{color:#ff647c}
+.yellow{color:#f0b90b}
+.columns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+h3{font-size:16px;margin:4px 0 12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:7px 4px;text-align:center;border-bottom:1px solid #303d50}
+th{color:#aab6c8}
+.buy{color:#39d98a}
+.sell{color:#ff647c}
+#trades{max-height:300px;overflow:auto}
+.trade{display:flex;justify-content:space-between;padding:7px 2px;border-bottom:1px solid #303d50;font-size:13px}
+.note{color:#aab6c8;font-size:12px;line-height:1.8}
+@media(max-width:600px){
+  .columns{grid-template-columns:1fr}
+  body{padding:10px}
 }
-.value {
-  font-size:21px;
-  font-weight:bold;
-  margin-top:8px;
-}
-.green {color:#36d399}
-.red {color:#fb7185}
-.yellow {color:#fbbf24}
 </style>
 </head>
 <body>
-
+<div class="container">
 <h2>داشبورد زنده BNBUSDT</h2>
 
 <div class="card">
-قیمت آخرین معامله
-<div class="value" id="price">---</div>
+  <div class="sub">قیمت آخرین معامله</div>
+  <div class="price" id="price">---</div>
+  <div class="sub" id="priceTime">در انتظار اطلاعات بازار...</div>
 </div>
 
 <div class="card">
-وضعیت اتصال
-<p>دفتر سفارش: <b id="ds" class="yellow">در انتظار</b></p>
-<p>معاملات: <b id="ts" class="yellow">در انتظار</b></p>
-<p>همگام‌سازی: <b id="ss">در انتظار</b></p>
+  <div class="status">
+    <div>دفتر سفارش: <span id="bookStatus" class="yellow">در انتظار اتصال</span></div>
+    <div>معاملات: <span id="tradeStatus" class="yellow">در انتظار اتصال</span></div>
+  </div>
+  <p id="syncStatus" class="yellow">همگام‌سازی: شروع نشده</p>
+  <p id="errorStatus" class="note">پیام فنی: بدون خطا</p>
+</div>
+
+<div class="columns">
+  <div class="card">
+    <h3 class="buy">خریدها (Bids)</h3>
+    <table>
+      <thead><tr><th>قیمت</th><th>حجم</th></tr></thead>
+      <tbody id="bids"><tr><td colspan="2">---</td></tr></tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h3 class="sell">فروش‌ها (Asks)</h3>
+    <table>
+      <thead><tr><th>قیمت</th><th>حجم</th></tr></thead>
+      <tbody id="asks"><tr><td colspan="2">---</td></tr></tbody>
+    </table>
+  </div>
 </div>
 
 <div class="card">
-<h3>جریان معاملات ۶۰ ثانیه اخیر</h3>
-<div class="grid">
-<div>خرید تهاجمی<div id="buy" class="value green">0</div></div>
-<div>فروش تهاجمی<div id="sell" class="value red">0</div></div>
-<div>خالص جریان<div id="net" class="value">0</div></div>
-<div>تعداد معاملات<div id="count" class="value">0</div></div>
-</div>
+  <h3>آخرین معاملات</h3>
+  <div id="trades"><div class="note">در انتظار معاملات...</div></div>
 </div>
 
-<div class="card">
-<h3>دفتر سفارش‌ها</h3>
-<div class="grid">
-<div>حجم خرید<div id="bids" class="value green">---</div></div>
-<div>حجم فروش<div id="asks" class="value red">---</div></div>
-<div>بهترین خرید<div id="bb" class="value">---</div></div>
-<div>بهترین فروش<div id="ba" class="value">---</div></div>
-<div>عدم تعادل<div id="imb" class="value">---</div></div>
-<div>فاصله قیمت<div id="spread" class="value">---</div></div>
-</div>
-</div>
-
-<div class="card" id="last">
-در انتظار معامله...
+<div class="card note">
+  این داشبورد اطلاعات عمومی بازار آتی BNBUSDT را نمایش می‌دهد.
+  داده‌ها ممکن است با تأخیر یا قطعی موقت همراه باشند.
+  این ابزار سیگنال خرید یا فروش نیست.
 </div>
 
 <script>
+
 const $ = id => document.getElementById(id);
-const fmt = n => Number(n).toLocaleString("en-US", {
-  maximumFractionDigits:4
-});
 
 let bids = new Map();
 let asks = new Map();
 let events = [];
-let trades = [];
 let lastId = 0;
 let ready = false;
 let busy = false;
+let depthSocket = null;
+let tradeSocket = null;
+let retryTimer = null;
 
-function status(id,msg,ok) {
-  $(id).textContent = msg;
+function status(id, message, ok) {
+  $(id).textContent = message;
   $(id).className = ok ? "green" : "yellow";
 }
 
-function apply(book,arr) {
-  for (const [p,q] of arr) {
-    const price = Number(p);
-    const qty = Number(q);
-    if (qty === 0) book.delete(price);
-    else book.set(price,qty);
+function errorMessage(message) {
+  $("errorStatus").textContent = "پیام فنی: " + message;
+}
+
+function apply(map, rows) {
+  for (const [price, quantity] of rows) {
+    if (Number(quantity) === 0) map.delete(price);
+    else map.set(price, Number(quantity));
   }
 }
-  function drawBook() {
-  if (!ready) return;
 
-  const b = [...bids.entries()]
-    .sort((a,b) => b[0]-a[0])
-    .slice(0,10);
+function drawBook() {
+  const bidRows = [...bids.entries()]
+    .sort((a,b) => Number(b[0])-Number(a[0]))
+    .slice(0,15);
 
-  const a = [...asks.entries()]
-    .sort((a,b) => a[0]-b[0])
-    .slice(0,10);
+  const askRows = [...asks.entries()]
+    .sort((a,b) => Number(a[0])-Number(b[0]))
+    .slice(0,15);
 
-  if (!b.length || !a.length) return;
+  $("bids").innerHTML = bidRows.map(([p,q]) =>
+    `<tr><td class="buy">${Number(p).toFixed(3)}</td><td>${q}</td></tr>`
+  ).join("") || '<tr><td colspan="2">---</td></tr>';
 
-  const bv = b.reduce((s,x) => s+x[1],0);
-  const av = a.reduce((s,x) => s+x[1],0);
-  const imbalance = (bv-av)/(bv+av)*100;
-
-  $("bids").textContent = fmt(bv);
-  $("asks").textContent = fmt(av);
-  $("bb").textContent = fmt(b[0][0]);
-  $("ba").textContent = fmt(a[0][0]);
-  $("spread").textContent = fmt(a[0][0]-b[0][0]);
-  $("imb").textContent = fmt(imbalance)+"%";
-  $("imb").className = "value " +
-    (imbalance >= 0 ? "green" : "red");
+  $("asks").innerHTML = askRows.map(([p,q]) =>
+    `<tr><td class="sell">${Number(p).toFixed(3)}</td><td>${q}</td></tr>`
+  ).join("") || '<tr><td colspan="2">---</td></tr>';
 }
 
-function drawTrades() {
-  const now = Date.now();
+function drawTrades(data) {
+  const row = document.createElement("div");
+  row.className = "trade";
 
-  trades = trades.filter(t => now-t.time <= 60000);
+  const side = data.m ? "فروش" : "خرید";
+  const cls = data.m ? "sell" : "buy";
 
-  const buy = trades
-    .filter(t => t.buy)
-    .reduce((s,t) => s+t.qty,0);
+  row.innerHTML =
+    `<span class="${cls}">${side}</span>
+     <span>${Number(data.p).toFixed(3)}</span>
+     <span>${Number(data.q).toFixed(4)}</span>`;
 
-  const sell = trades
-    .filter(t => !t.buy)
-    .reduce((s,t) => s+t.qty,0);
+  $("trades").prepend(row);
 
-  $("buy").textContent = fmt(buy);
-  $("sell").textContent = fmt(sell);
-  $("net").textContent = fmt(buy-sell);
-  $("net").className = "value " +
-    (buy >= sell ? "green" : "red");
+  while ($("trades").children.length > 40) {
+    $("trades").lastElementChild.remove();
+  }
 
-  $("count").textContent = trades.length;
+  $("price").textContent = Number(data.p).toFixed(3);
+  $("priceTime").textContent =
+    "آخرین معامله: " + new Date(data.T).toLocaleTimeString("fa-IR");
 }
-  async function syncBook() {
+
+async function syncBook() {
   if (busy || ready) return;
-  busy = true;
 
-  status("ss","دریافت اطلاعات اولیه...",false);
+  busy = true;
+  status("syncStatus", "همگام‌سازی: دریافت اطلاعات اولیه...", false);
 
   try {
-    const res = await fetch(
+    const response = await fetch(
       "https://fapi.binance.com/fapi/v1/depth?symbol=BNBUSDT&limit=1000"
     );
 
-    if (!res.ok) throw Error("Snapshot error");
+    if (!response.ok) throw Error("Snapshot HTTP " + response.status);
 
-    const snap = await res.json();
+    const snapshot = await response.json();
+    const id = snapshot.lastUpdateId;
+
+    const pending = events.filter(event => event.u >= id);
+
+    const first = pending.findIndex(event =>
+      event.U <= id && event.u >= id
+    );
+
+    if (first < 0) throw Error("در انتظار رویداد هماهنگ با Snapshot");
 
     const newBids = new Map();
     const newAsks = new Map();
 
-    apply(newBids,snap.bids);
-    apply(newAsks,snap.asks);
+    apply(newBids, snapshot.bids);
+    apply(newAsks, snapshot.asks);
 
-    let id = snap.lastUpdateId;
+    let currentId = id;
 
-    const pending = events.filter(x => x.u > id);
+    for (const event of pending.slice(first)) {
+      if (event.u < currentId) continue;
 
-    const i = pending.findIndex(
-      x => x.U <= id + 1 && x.u >= id + 1
-    );
-
-    if (i < 0) {
-      throw Error("Waiting for valid update");
-    }
-
-    for (const x of pending.slice(i)) {
-      if (x.u <= id) continue;
-
-      if (x.U > id + 1 || x.pu !== id) {
-        throw Error("Sequence mismatch");
+      if (event.pu !== currentId) {
+        throw Error("شکاف در شماره رویدادها");
       }
 
-      apply(newBids,x.b);
-      apply(newAsks,x.a);
-      id = x.u;
+      apply(newBids, event.b);
+      apply(newAsks, event.a);
+
+      currentId = event.u;
     }
 
     bids = newBids;
     asks = newAsks;
-    lastId = id;
+    lastId = currentId;
     ready = true;
-
     events = [];
-    status("ss","همگام و زنده",true);
-    drawBook();
 
-  } catch(e) {
+    status("syncStatus", "همگام‌سازی: زنده و هماهنگ", true);
+    drawBook();
+    errorMessage("بدون خطا");
+
+  } catch (error) {
     ready = false;
-    status("ss","تلاش مجدد...",false);
-    setTimeout(syncBook,2000);
+    errorMessage(error.message || "خطای ناشناخته");
+    status("syncStatus", "همگام‌سازی: تلاش مجدد...", false);
+
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(syncBook, 2000);
 
   } finally {
     busy = false;
   }
 }
-  function connectDepth() {
-  const ws = new WebSocket(
+
+function connectDepth() {
+  if (depthSocket) depthSocket.close();
+
+  ready = false;
+  busy = false;
+  events = [];
+
+  status("bookStatus", "در حال اتصال...", false);
+  status("syncStatus", "همگام‌سازی: اتصال به بازار...", false);
+
+  depthSocket = new WebSocket(
     "wss://fstream.binance.com/ws/bnbusdt@depth@100ms"
   );
 
-  status("ds","در حال اتصال...",false);
-
-  ws.onopen = () => {
-    ready = false;
-    events = [];
-    status("ds","متصل",true);
+  depthSocket.onopen = () => {
+    status("bookStatus", "متصل", true);
   };
 
-  ws.onmessage = e => {
-    const x = JSON.parse(e.data);
-    if (x.e !== "depthUpdate") return;
+  depthSocket.onmessage = event => {
+    try {
+      const data = JSON.parse(event.data);
 
-    if (!ready) {
-      events.push(x);
-      if (events.length > 5000) events.shift();
+      if (!data || !data.u) return;
 
-      if (!busy) syncBook();
-      return;
+      if (!ready) {
+        events.push(data);
+
+        if (events.length > 5000) events.shift();
+
+        if (!busy) syncBook();
+        return;
+      }
+
+      if (data.pu !== lastId) {
+        ready = false;
+        events = [data];
+        syncBook();
+        return;
+      }
+
+      apply(bids, data.b);
+      apply(asks, data.a);
+      lastId = data.u;
+      drawBook();
+
+    } catch (error) {
+      errorMessage(error.message);
     }
-
-    if (x.u <= lastId) return;
-
-    if (x.U > lastId + 1 || x.pu !== lastId) {
-      ready = false;
-      events = [x];
-      syncBook();
-      return;
-    }
-
-    apply(bids,x.b);
-    apply(asks,x.a);
-    lastId = x.u;
-    drawBook();
   };
 
-  ws.onclose = () => {
+  depthSocket.onerror = () => {
+    status("bookStatus", "خطای اتصال", false);
+  };
+
+  depthSocket.onclose = () => {
     ready = false;
-    status("ds","قطع؛ اتصال مجدد",false);
-    setTimeout(connectDepth,3000);
+    status("bookStatus", "قطع شد؛ اتصال مجدد...", false);
+    setTimeout(connectDepth, 3000);
   };
-
-  ws.onerror = () => ws.close();
 }
 
 function connectTrades() {
-  const ws = new WebSocket(
+  if (tradeSocket) tradeSocket.close();
+
+  status("tradeStatus", "در حال اتصال...", false);
+
+  tradeSocket = new WebSocket(
     "wss://fstream.binance.com/ws/bnbusdt@aggTrade"
   );
 
-  status("ts","در حال اتصال...",false);
-
-  ws.onopen = () => status("ts","متصل",true);
-
-  ws.onmessage = e => {
-    const d = JSON.parse(e.data);
-    if (d.e !== "aggTrade") return;
-
-    const price = Number(d.p);
-    const qty = Number(d.q);
-    const buy = !d.m;
-
-    $("price").textContent = fmt(price);
-
-    $("last").textContent =
-      (buy ? "خرید تهاجمی" : "فروش تهاجمی") +
-      " | قیمت: " + fmt(price) +
-      " | حجم: " + fmt(qty);
-
-    trades.push({
-      time:d.T,
-      qty:qty,
-      buy:buy
-    });
-
-    drawTrades();
+  tradeSocket.onopen = () => {
+    status("tradeStatus", "متصل", true);
   };
 
-  ws.onclose = () => {
-    status("ts","قطع؛ اتصال مجدد",false);
-    setTimeout(connectTrades,3000);
+  tradeSocket.onmessage = event => {
+    try {
+      const data = JSON.parse(event.data);
+      drawTrades(data);
+    } catch (error) {
+      errorMessage(error.message);
+    }
   };
 
-  ws.onerror = () => ws.close();
+  tradeSocket.onerror = () => {
+    status("tradeStatus", "خطای اتصال", false);
+  };
+
+  tradeSocket.onclose = () => {
+    status("tradeStatus", "قطع شد؛ اتصال مجدد...", false);
+    setTimeout(connectTrades, 3000);
+  };
 }
 
 connectDepth();
 connectTrades();
-setInterval(drawTrades,1000);
 
 </script>
+</div>
 </body>
 </html>
