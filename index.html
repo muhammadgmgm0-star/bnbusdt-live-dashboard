@@ -12,10 +12,7 @@ body {
   padding:15px;
   margin:0;
 }
-h2 {
-  text-align:center;
-  color:#f5c542;
-}
+h2 {text-align:center;color:#f5c542}
 .card {
   background:#1e293b;
   padding:15px;
@@ -80,8 +77,10 @@ h2 {
 </div>
 
 <script>
-  const $ = id => document.getElementById(id);
-const fmt = n => Number(n).toLocaleString("en-US",{maximumFractionDigits:4});
+const $ = id => document.getElementById(id);
+const fmt = n => Number(n).toLocaleString("en-US", {
+  maximumFractionDigits:4
+});
 
 let bids = new Map();
 let asks = new Map();
@@ -104,10 +103,58 @@ function apply(book,arr) {
     else book.set(price,qty);
   }
 }
+  function drawBook() {
+  if (!ready) return;
 
-async function syncBook() {
+  const b = [...bids.entries()]
+    .sort((a,b) => b[0]-a[0])
+    .slice(0,10);
+
+  const a = [...asks.entries()]
+    .sort((a,b) => a[0]-b[0])
+    .slice(0,10);
+
+  if (!b.length || !a.length) return;
+
+  const bv = b.reduce((s,x) => s+x[1],0);
+  const av = a.reduce((s,x) => s+x[1],0);
+  const imbalance = (bv-av)/(bv+av)*100;
+
+  $("bids").textContent = fmt(bv);
+  $("asks").textContent = fmt(av);
+  $("bb").textContent = fmt(b[0][0]);
+  $("ba").textContent = fmt(a[0][0]);
+  $("spread").textContent = fmt(a[0][0]-b[0][0]);
+  $("imb").textContent = fmt(imbalance)+"%";
+  $("imb").className = "value " +
+    (imbalance >= 0 ? "green" : "red");
+}
+
+function drawTrades() {
+  const now = Date.now();
+
+  trades = trades.filter(t => now-t.time <= 60000);
+
+  const buy = trades
+    .filter(t => t.buy)
+    .reduce((s,t) => s+t.qty,0);
+
+  const sell = trades
+    .filter(t => !t.buy)
+    .reduce((s,t) => s+t.qty,0);
+
+  $("buy").textContent = fmt(buy);
+  $("sell").textContent = fmt(sell);
+  $("net").textContent = fmt(buy-sell);
+  $("net").className = "value " +
+    (buy >= sell ? "green" : "red");
+
+  $("count").textContent = trades.length;
+}
+  async function syncBook() {
   if (busy || ready) return;
   busy = true;
+
   status("ss","دریافت اطلاعات اولیه...",false);
 
   try {
@@ -119,45 +166,47 @@ async function syncBook() {
 
     const snap = await res.json();
 
-    bids = new Map();
-    asks = new Map();
+    const newBids = new Map();
+    const newAsks = new Map();
 
-    apply(bids,snap.bids);
-    apply(asks,snap.asks);
+    apply(newBids,snap.bids);
+    apply(newAsks,snap.asks);
 
-    lastId = snap.lastUpdateId;
-    events = events.filter(x => x.u > lastId);
+    let id = snap.lastUpdateId;
 
-    const i = events.findIndex(
-      x => x.U <= lastId + 1 && x.u >= lastId + 1
+    const pending = events.filter(x => x.u > id);
+
+    const i = pending.findIndex(
+      x => x.U <= id + 1 && x.u >= id + 1
     );
 
     if (i < 0) {
-      busy = false;
-      setTimeout(syncBook,1500);
-      return;
+      throw Error("Waiting for valid update");
     }
 
-    const pending = events.slice(i);
-    events = [];
+    for (const x of pending.slice(i)) {
+      if (x.u <= id) continue;
 
-    for (const x of pending) {
-      if (x.u <= lastId) continue;
+      if (x.U > id + 1 || x.pu !== id) {
+        throw Error("Sequence mismatch");
+      }
 
-      if (x.pu !== lastId) throw Error("Sequence mismatch");
-
-      apply(bids,x.b);
-      apply(asks,x.a);
-      lastId = x.u;
+      apply(newBids,x.b);
+      apply(newAsks,x.a);
+      id = x.u;
     }
 
+    bids = newBids;
+    asks = newAsks;
+    lastId = id;
     ready = true;
+
+    events = [];
     status("ss","همگام و زنده",true);
     drawBook();
 
   } catch(e) {
     ready = false;
-    events = [];
     status("ss","تلاش مجدد...",false);
     setTimeout(syncBook,2000);
 
@@ -165,8 +214,7 @@ async function syncBook() {
     busy = false;
   }
 }
-
-function connectDepth() {
+  function connectDepth() {
   const ws = new WebSocket(
     "wss://fstream.binance.com/ws/bnbusdt@depth@100ms"
   );
@@ -177,7 +225,6 @@ function connectDepth() {
     ready = false;
     events = [];
     status("ds","متصل",true);
-    syncBook();
   };
 
   ws.onmessage = e => {
@@ -186,14 +233,15 @@ function connectDepth() {
 
     if (!ready) {
       events.push(x);
-      if (events.length > 3000) events.shift();
+      if (events.length > 5000) events.shift();
+
       if (!busy) syncBook();
       return;
     }
 
     if (x.u <= lastId) return;
 
-    if (x.pu !== lastId) {
+    if (x.U > lastId + 1 || x.pu !== lastId) {
       ready = false;
       events = [x];
       syncBook();
@@ -214,50 +262,6 @@ function connectDepth() {
 
   ws.onerror = () => ws.close();
 }
-  function drawBook() {
-  if (!ready) return;
-
-  const b = [...bids.entries()]
-    .sort((a,b) => b[0]-a[0]).slice(0,10);
-
-  const a = [...asks.entries()]
-    .sort((a,b) => a[0]-b[0]).slice(0,10);
-
-  if (!b.length || !a.length) return;
-
-  const bv = b.reduce((s,x) => s+x[1],0);
-  const av = a.reduce((s,x) => s+x[1],0);
-  const imbalance = (bv-av)/(bv+av)*100;
-
-  $("bids").textContent = fmt(bv);
-  $("asks").textContent = fmt(av);
-  $("bb").textContent = fmt(b[0][0]);
-  $("ba").textContent = fmt(a[0][0]);
-  $("spread").textContent = fmt(a[0][0]-b[0][0]);
-  $("imb").textContent = fmt(imbalance)+"%";
-  $("imb").className = "value " +
-    (imbalance >= 0 ? "green" : "red");
-}
-
-function drawTrades() {
-  const now = Date.now();
-  trades = trades.filter(t => now-t.time <= 60000);
-
-  const buy = trades
-    .filter(t => t.buy)
-    .reduce((s,t) => s+t.qty,0);
-
-  const sell = trades
-    .filter(t => !t.buy)
-    .reduce((s,t) => s+t.qty,0);
-
-  $("buy").textContent = fmt(buy);
-  $("sell").textContent = fmt(sell);
-  $("net").textContent = fmt(buy-sell);
-  $("net").className = "value " +
-    (buy >= sell ? "green" : "red");
-  $("count").textContent = trades.length;
-}
 
 function connectTrades() {
   const ws = new WebSocket(
@@ -266,9 +270,7 @@ function connectTrades() {
 
   status("ts","در حال اتصال...",false);
 
-  ws.onopen = () => {
-    status("ts","متصل",true);
-  };
+  ws.onopen = () => status("ts","متصل",true);
 
   ws.onmessage = e => {
     const d = JSON.parse(e.data);
