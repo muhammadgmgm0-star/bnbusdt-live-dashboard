@@ -1,40 +1,311 @@
-BNBUSDT | داشبورد زنده
-در حال اتصال...
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BNBUSDT Live Dashboard</title>
+<style>
+body {
+  background:#101827;
+  color:white;
+  font-family:Arial,sans-serif;
+  padding:15px;
+  margin:0;
+}
+h2 {
+  text-align:center;
+  color:#f5c542;
+}
+.card {
+  background:#1e293b;
+  padding:15px;
+  margin:12px 0;
+  border-radius:12px;
+}
+.grid {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:15px;
+}
+.value {
+  font-size:21px;
+  font-weight:bold;
+  margin-top:8px;
+}
+.green {color:#36d399}
+.red {color:#fb7185}
+.yellow {color:#fbbf24}
+</style>
+</head>
+<body>
+
+<h2>داشبورد زنده BNBUSDT</h2>
+
+<div class="card">
 قیمت آخرین معامله
----
-به‌روزرسانی
----
-فشار معاملات انجام‌شده
-خرید تهاجمی
-0
-فروش تهاجمی
-0
+<div class="value" id="price">---</div>
+</div>
 
+<div class="card">
+وضعیت اتصال
+<p>دفتر سفارش: <b id="ds" class="yellow">در انتظار</b></p>
+<p>معاملات: <b id="ts" class="yellow">در انتظار</b></p>
+<p>همگام‌سازی: <b id="ss">در انتظار</b></p>
+</div>
 
-خالص جریان معاملات
-0
-حجم معاملات تجمیعی در پنجره متحرک ۶۰ ثانیه‌ای، بر حسب BNB
-دفتر سفارش‌ها
-حجم خرید در ۱۰ سطح اول
----
-حجم فروش در ۱۰ سطح اول
----
-عدم‌تعادل دفتر سفارش
----
-بهترین قیمت خرید
----
-بهترین قیمت فروش
----
-این اعداد سفارش‌های ثبت‌شده و منتظر اجرا هستند، نه معاملات انجام‌شده.
-تغییرات و واکنش قیمت
-آخرین فشار خریداران
----
-تعداد معاملات دریافت‌شده
-0
-وضعیت همگام‌سازی دفتر سفارش
-در انتظار
-آخرین به‌روزرسانی دفتر
----
-نکته تحلیلی
-در انتظار داده‌های زنده...
-این داشبورد ابزار مشاهده جریان بازار است، نه پیش‌بینی قطعی یا توصیه ورود به معامله.
+<div class="card">
+<h3>جریان معاملات ۶۰ ثانیه اخیر</h3>
+<div class="grid">
+<div>خرید تهاجمی<div id="buy" class="value green">0</div></div>
+<div>فروش تهاجمی<div id="sell" class="value red">0</div></div>
+<div>خالص جریان<div id="net" class="value">0</div></div>
+<div>تعداد معاملات<div id="count" class="value">0</div></div>
+</div>
+</div>
+
+<div class="card">
+<h3>دفتر سفارش‌ها</h3>
+<div class="grid">
+<div>حجم خرید<div id="bids" class="value green">---</div></div>
+<div>حجم فروش<div id="asks" class="value red">---</div></div>
+<div>بهترین خرید<div id="bb" class="value">---</div></div>
+<div>بهترین فروش<div id="ba" class="value">---</div></div>
+<div>عدم تعادل<div id="imb" class="value">---</div></div>
+<div>فاصله قیمت<div id="spread" class="value">---</div></div>
+</div>
+</div>
+
+<div class="card" id="last">
+در انتظار معامله...
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+const fmt = n => Number(n).toLocaleString("en-US",{maximumFractionDigits:4});
+
+let bids = new Map();
+let asks = new Map();
+let events = [];
+let trades = [];
+let lastId = 0;
+let ready = false;
+let busy = false;
+
+function status(id,msg,ok) {
+  $(id).textContent = msg;
+  $(id).className = ok ? "green" : "yellow";
+}
+
+function apply(book,arr) {
+  for (const [p,q] of arr) {
+    const price = Number(p);
+    const qty = Number(q);
+    if (qty === 0) book.delete(price);
+    else book.set(price,qty);
+  }
+}
+
+async function syncBook() {
+  if (busy || ready) return;
+  busy = true;
+  status("ss","دریافت اطلاعات اولیه...",false);
+
+  try {
+    const res = await fetch(
+      "https://fapi.binance.com/fapi/v1/depth?symbol=BNBUSDT&limit=1000"
+    );
+
+    if (!res.ok) throw Error("Snapshot error");
+
+    const snap = await res.json();
+
+    bids = new Map();
+    asks = new Map();
+
+    apply(bids,snap.bids);
+    apply(asks,snap.asks);
+
+    lastId = snap.lastUpdateId;
+    events = events.filter(x => x.u > lastId);
+
+    const i = events.findIndex(
+      x => x.U <= lastId + 1 && x.u >= lastId + 1
+    );
+
+    if (i < 0) {
+      busy = false;
+      setTimeout(syncBook,1500);
+      return;
+    }
+
+    const pending = events.slice(i);
+    events = [];
+
+    for (const x of pending) {
+      if (x.u <= lastId) continue;
+
+      if (x.pu !== lastId) throw Error("Sequence mismatch");
+
+      apply(bids,x.b);
+      apply(asks,x.a);
+      lastId = x.u;
+    }
+
+    ready = true;
+    status("ss","همگام و زنده",true);
+    drawBook();
+
+  } catch(e) {
+    ready = false;
+    events = [];
+    status("ss","تلاش مجدد...",false);
+    setTimeout(syncBook,2000);
+
+  } finally {
+    busy = false;
+  }
+}
+
+function connectDepth() {
+  const ws = new WebSocket(
+    "wss://fstream.binance.com/ws/bnbusdt@depth@100ms"
+  );
+
+  status("ds","در حال اتصال...",false);
+
+  ws.onopen = () => {
+    ready = false;
+    events = [];
+    status("ds","متصل",true);
+    syncBook();
+  };
+
+  ws.onmessage = e => {
+    const x = JSON.parse(e.data);
+    if (x.e !== "depthUpdate") return;
+
+    if (!ready) {
+      events.push(x);
+      if (events.length > 3000) events.shift();
+      if (!busy) syncBook();
+      return;
+    }
+
+    if (x.u <= lastId) return;
+
+    if (x.pu !== lastId) {
+      ready = false;
+      events = [x];
+      syncBook();
+      return;
+    }
+
+    apply(bids,x.b);
+    apply(asks,x.a);
+    lastId = x.u;
+    drawBook();
+  };
+
+  ws.onclose = () => {
+    ready = false;
+    status("ds","قطع؛ اتصال مجدد",false);
+    setTimeout(connectDepth,3000);
+  };
+
+  ws.onerror = () => ws.close();
+}
+  function drawBook() {
+  if (!ready) return;
+
+  const b = [...bids.entries()]
+    .sort((a,b) => b[0]-a[0]).slice(0,10);
+
+  const a = [...asks.entries()]
+    .sort((a,b) => a[0]-b[0]).slice(0,10);
+
+  if (!b.length || !a.length) return;
+
+  const bv = b.reduce((s,x) => s+x[1],0);
+  const av = a.reduce((s,x) => s+x[1],0);
+  const imbalance = (bv-av)/(bv+av)*100;
+
+  $("bids").textContent = fmt(bv);
+  $("asks").textContent = fmt(av);
+  $("bb").textContent = fmt(b[0][0]);
+  $("ba").textContent = fmt(a[0][0]);
+  $("spread").textContent = fmt(a[0][0]-b[0][0]);
+  $("imb").textContent = fmt(imbalance)+"%";
+  $("imb").className = "value " +
+    (imbalance >= 0 ? "green" : "red");
+}
+
+function drawTrades() {
+  const now = Date.now();
+  trades = trades.filter(t => now-t.time <= 60000);
+
+  const buy = trades
+    .filter(t => t.buy)
+    .reduce((s,t) => s+t.qty,0);
+
+  const sell = trades
+    .filter(t => !t.buy)
+    .reduce((s,t) => s+t.qty,0);
+
+  $("buy").textContent = fmt(buy);
+  $("sell").textContent = fmt(sell);
+  $("net").textContent = fmt(buy-sell);
+  $("net").className = "value " +
+    (buy >= sell ? "green" : "red");
+  $("count").textContent = trades.length;
+}
+
+function connectTrades() {
+  const ws = new WebSocket(
+    "wss://fstream.binance.com/ws/bnbusdt@aggTrade"
+  );
+
+  status("ts","در حال اتصال...",false);
+
+  ws.onopen = () => {
+    status("ts","متصل",true);
+  };
+
+  ws.onmessage = e => {
+    const d = JSON.parse(e.data);
+    if (d.e !== "aggTrade") return;
+
+    const price = Number(d.p);
+    const qty = Number(d.q);
+    const buy = !d.m;
+
+    $("price").textContent = fmt(price);
+
+    $("last").textContent =
+      (buy ? "خرید تهاجمی" : "فروش تهاجمی") +
+      " | قیمت: " + fmt(price) +
+      " | حجم: " + fmt(qty);
+
+    trades.push({
+      time:d.T,
+      qty:qty,
+      buy:buy
+    });
+
+    drawTrades();
+  };
+
+  ws.onclose = () => {
+    status("ts","قطع؛ اتصال مجدد",false);
+    setTimeout(connectTrades,3000);
+  };
+
+  ws.onerror = () => ws.close();
+}
+
+connectDepth();
+connectTrades();
+setInterval(drawTrades,1000);
+
+</script>
+</body>
+</html>
