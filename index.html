@@ -62,25 +62,10 @@ th{color:#aab6c8}.buy{color:#39d98a}.sell{color:#ff647c}
 این ابزار سیگنال خرید یا فروش نیست.
 </div>
 <script>
-
 const $ = id => document.getElementById(id);
-
-let bids = new Map();
-let asks = new Map();
-let events = [];
-let lastId = 0;
-let ready = false;
-let syncing = false;
-let depthSocket = null;
-let tradeSocket = null;
-let reconnectDepth = null;
-let reconnectTrades = null;
-let snapshotTimer = null;
-
 function setStatus(id, message, ok) {
-  const el = $(id);
-  el.textContent = message;
-  el.className = ok ? "green" : "yellow";
+  $(id).textContent = message;
+  $(id).className = ok ? "green" : "yellow";
 }
 
 function showError(message) {
@@ -88,20 +73,20 @@ function showError(message) {
 }
 
 function applyRows(map, rows) {
-  for (const [price, qty] of rows) {
-    if (Number(qty) === 0) map.delete(price);
-    else map.set(price, Number(qty));
+  for (const [price, quantity] of rows) {
+    if (Number(quantity) === 0) map.delete(price);
+    else map.set(price, Number(quantity));
   }
 }
 
 function renderBook() {
   const bidRows = [...bids.entries()]
     .sort((a,b) => Number(b[0]) - Number(a[0]))
-    .slice(0, 15);
+    .slice(0,15);
 
   const askRows = [...asks.entries()]
     .sort((a,b) => Number(a[0]) - Number(b[0]))
-    .slice(0, 15);
+    .slice(0,15);
 
   $("bids").innerHTML = bidRows.map(([p,q]) =>
     `<tr><td>${Number(p).toFixed(3)}</td><td>${q}</td></tr>`
@@ -114,12 +99,12 @@ function renderBook() {
 
 function renderTrade(data) {
   const price = Number(data.p);
-  const qty = Number(data.q);
+  const quantity = Number(data.q);
   if (!Number.isFinite(price)) return;
 
   $("price").textContent = price.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 3
+    minimumFractionDigits:2,
+    maximumFractionDigits:3
   });
 
   $("priceTime").textContent =
@@ -133,48 +118,66 @@ function renderTrade(data) {
   row.innerHTML =
     `<span class="${cls}">${side}</span>
      <span>${price.toFixed(3)}</span>
-     <span>${qty}</span>`;
+     <span>${quantity}</span>`;
 
   const box = $("trades");
   if (box.firstElementChild?.classList.contains("note")) {
     box.innerHTML = "";
   }
-  box.prepend(row);
 
+  box.prepend(row);
   while (box.children.length > 40) {
     box.lastElementChild.remove();
   }
 }
 
-async function syncBook() {
-  if (syncing || !depthSocket || depthSocket.readyState !== WebSocket.OPEN) return;
+function applyLiveEvent(data) {
+  if (data.pu !== lastId) {
+    ready = false;
+    events = [data];
+    showError("شکاف در رویدادها؛ همگام‌سازی مجدد");
+    startSync();
+    return;
+  }
+
+  applyRows(bids, data.b);
+  applyRows(asks, data.a);
+  lastId = data.u;
+  renderBook();
+}
+  async function startSync() {
+  if (syncing || !depthSocket ||
+      depthSocket.readyState !== WebSocket.OPEN) return;
 
   syncing = true;
   ready = false;
+  const myGeneration = generation;
+
   setStatus("syncStatus", "همگام‌سازی: دریافت اطلاعات اولیه...", false);
 
   try {
     const response = await fetch(
-      "https://fapi.binance.com/fapi/v1/depth?symbol=BNBUSDT&limit=1000"
+      "https://fapi.binance.com/fapi/v1/depth?symbol=BNBUSDT&limit=1000",
+      {cache:"no-store"}
     );
 
-    if (!response.ok) throw new Error("Snapshot HTTP " + response.status);
+    if (!response.ok) {
+      throw new Error("Snapshot HTTP " + response.status);
+    }
 
     const snapshot = await response.json();
+
+    if (myGeneration !== generation) return;
+
     const snapshotId = snapshot.lastUpdateId;
-
     const pending = events.filter(e => e.u >= snapshotId);
-
-    if (!pending.length) {
-      throw new Error("در انتظار رویداد هماهنگ با Snapshot");
-    }
 
     const firstIndex = pending.findIndex(
       e => e.U <= snapshotId && e.u >= snapshotId
     );
 
     if (firstIndex < 0) {
-      throw new Error("رویداد آغازین با Snapshot هماهنگ نیست");
+      throw new Error("در انتظار رویداد هماهنگ با Snapshot");
     }
 
     const newBids = new Map();
@@ -184,17 +187,20 @@ async function syncBook() {
     applyRows(newAsks, snapshot.asks);
 
     let currentId = snapshotId;
+    let first = true;
 
     for (const event of pending.slice(firstIndex)) {
       if (event.u <= currentId) continue;
 
-      if (event.U > currentId + 1 || event.u < currentId + 1) {
+      if (!first && event.pu !== currentId) {
         throw new Error("شکاف در شماره رویدادها");
       }
 
       applyRows(newBids, event.b);
       applyRows(newAsks, event.a);
+
       currentId = event.u;
+      first = false;
     }
 
     bids = newBids;
@@ -208,79 +214,88 @@ async function syncBook() {
     showError("بدون خطا");
 
   } catch (error) {
-    ready = false;
-    showError(error.message);
-    setStatus("syncStatus", "همگام‌سازی: تلاش مجدد...", false);
+    if (myGeneration === generation) {
+      ready = false;
+      showError(error.message || "خطای ناشناخته");
+      setStatus("syncStatus", "همگام‌سازی: تلاش مجدد...", false);
 
-    clearTimeout(snapshotTimer);
-    snapshotTimer = setTimeout(syncBook, 2000);
-
+      clearTimeout(snapshotRetry);
+      snapshotRetry = setTimeout(startSync, 2000);
+    }
   } finally {
-    syncing = false;
+    if (myGeneration === generation) syncing = false;
   }
 }
-
 function connectDepth() {
-  if (depthSocket) depthSocket.close();
+  clearTimeout(depthRetry);
+  generation++;
+  const myGeneration = generation;
 
   ready = false;
   syncing = false;
   events = [];
 
+  if (depthSocket) {
+    depthSocket.onclose = null;
+    depthSocket.close();
+  }
+
   setStatus("bookStatus", "در حال اتصال...", false);
+  setStatus("syncStatus", "همگام‌سازی: اتصال به بازار...", false);
 
   depthSocket = new WebSocket(
-    "wss://fstream.binance.com/public/ws/bnbusdt@depth@100ms"
+    "wss://fstream.binance.com/ws/bnbusdt@depth@100ms"
   );
 
   depthSocket.onopen = () => {
-    setStatus("bookStatus", "متصل", true);
+    if (myGeneration === generation) {
+      setStatus("bookStatus", "متصل", true);
+    }
   };
 
   depthSocket.onmessage = event => {
+    if (myGeneration !== generation) return;
+
     try {
       const data = JSON.parse(event.data);
       if (!data || !data.u) return;
 
       if (!ready) {
         events.push(data);
-        if (events.length > 3000) events.shift();
-        if (!syncing) syncBook();
+        if (events.length > 5000) events.shift();
+        if (!syncing) startSync();
         return;
       }
 
-      if (data.pu !== lastId) {
-        ready = false;
-        events = [data];
-        showError("شکاف در رویدادها؛ همگام‌سازی مجدد");
-        syncBook();
-        return;
-      }
-
-      applyRows(bids, data.b);
-      applyRows(asks, data.a);
-      lastId = data.u;
-      renderBook();
-
+      applyLiveEvent(data);
     } catch (error) {
       showError(error.message);
     }
   };
 
   depthSocket.onerror = () => {
-    setStatus("bookStatus", "خطای اتصال", false);
+    if (myGeneration === generation) {
+      setStatus("bookStatus", "خطای اتصال", false);
+    }
   };
 
   depthSocket.onclose = () => {
+    if (myGeneration !== generation) return;
+
     ready = false;
     setStatus("bookStatus", "قطع شد؛ اتصال مجدد...", false);
-    clearTimeout(reconnectDepth);
-    reconnectDepth = setTimeout(connectDepth, 3000);
+    clearTimeout(depthRetry);
+    depthRetry = setTimeout(connectDepth, 3000);
   };
 }
 
 function connectTrades() {
-  if (tradeSocket) tradeSocket.close();
+  clearTimeout(tradeRetry);
+
+  if (tradeSocket) {
+    tradeSocket.onclose = null;
+    tradeSocket.close();
+  }
 
   setStatus("tradeStatus", "در حال اتصال...", false);
 
@@ -306,15 +321,14 @@ function connectTrades() {
 
   tradeSocket.onclose = () => {
     setStatus("tradeStatus", "قطع شد؛ اتصال مجدد...", false);
-    clearTimeout(reconnectTrades);
-    reconnectTrades = setTimeout(connectTrades, 3000);
+    clearTimeout(tradeRetry);
+    tradeRetry = setTimeout(connectTrades, 3000);
   };
 }
 
 connectDepth();
 connectTrades();
-
 </script>
 </div>
 </body>
-</html>
+</html>  
